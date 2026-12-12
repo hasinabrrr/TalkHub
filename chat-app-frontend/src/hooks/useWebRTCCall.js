@@ -1,0 +1,331 @@
+import { useCallback, useEffect, useRef, useState } from "react";
+
+const ICE_SERVERS = [
+  { urls: "stun:stun.l.google.com:19302" },
+  { urls: "stun:stun1.l.google.com:19302" },
+];
+
+/**
+ * Manages WebRTC peer connection lifecycle and Socket.IO call signaling.
+ */
+export function useWebRTCCall(socketRef, onError) {
+  const [call, setCall] = useState(null);
+  const [localStream, setLocalStream] = useState(null);
+  const [remoteStream, setRemoteStream] = useState(null);
+  const [muted, setMuted] = useState(false);
+  const [cameraOff, setCameraOff] = useState(false);
+
+  const callRef = useRef(null);
+  const pcRef = useRef(null);
+  const localStreamRef = useRef(null);
+  const pendingCandidatesRef = useRef([]);
+
+  useEffect(() => {
+    callRef.current = call;
+  }, [call]);
+
+  const cleanup = useCallback(() => {
+    if (pcRef.current) {
+      pcRef.current.onicecandidate = null;
+      pcRef.current.ontrack = null;
+      pcRef.current.onconnectionstatechange = null;
+      pcRef.current.close();
+      pcRef.current = null;
+    }
+
+    if (localStreamRef.current) {
+      localStreamRef.current.getTracks().forEach((track) => track.stop());
+      localStreamRef.current = null;
+    }
+
+    pendingCandidatesRef.current = [];
+    setLocalStream(null);
+    setRemoteStream(null);
+    setMuted(false);
+    setCameraOff(false);
+    setCall(null);
+  }, []);
+
+  const flushCandidates = useCallback(async (pc) => {
+    while (pendingCandidatesRef.current.length > 0) {
+      const candidate = pendingCandidatesRef.current.shift();
+      try {
+        await pc.addIceCandidate(new RTCIceCandidate(candidate));
+      } catch {
+        // Ignore stale ICE candidates after state transitions.
+      }
+    }
+  }, []);
+
+  const createPeerConnection = useCallback(
+    (callId, stream) => {
+      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+
+      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+
+      const inbound = new MediaStream();
+      setRemoteStream(inbound);
+
+      pc.ontrack = (event) => {
+        const [firstStream] = event.streams;
+        if (firstStream) {
+          setRemoteStream(firstStream);
+        } else {
+          inbound.addTrack(event.track);
+          setRemoteStream(new MediaStream(inbound.getTracks()));
+        }
+      };
+
+      pc.onicecandidate = (event) => {
+        if (event.candidate && socketRef.current) {
+          socketRef.current.emit("call:ice-candidate", {
+            callId,
+            candidate: event.candidate.toJSON(),
+          });
+        }
+      };
+
+      pc.onconnectionstatechange = () => {
+        if (pc.connectionState === "connected") {
+          setCall((prev) => (prev ? { ...prev, status: "connected" } : prev));
+        } else if (["failed", "closed"].includes(pc.connectionState)) {
+          cleanup();
+        }
+      };
+
+      pcRef.current = pc;
+      return pc;
+    },
+    [cleanup, socketRef]
+  );
+
+  const getMedia = useCallback(async (type) => {
+    if (!navigator.mediaDevices?.getUserMedia) {
+      throw new Error("Your browser does not support audio/video calls.");
+    }
+    const stream = await navigator.mediaDevices.getUserMedia({
+      audio: true,
+      video: type === "video",
+    });
+    localStreamRef.current = stream;
+    setLocalStream(stream);
+    return stream;
+  }, []);
+
+  const startCall = useCallback(
+    async ({ conversationId, peer, type }) => {
+      if (!socketRef.current || !peer?.id || callRef.current) return;
+
+      try {
+        const stream = await getMedia(type);
+        const callId =
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+
+        setCall({
+          callId,
+          conversationId,
+          peer,
+          type,
+          direction: "outgoing",
+          status: "ringing",
+        });
+
+        socketRef.current.emit(
+          "call:invite",
+          { callId, conversationId, toUserId: peer.id, type },
+          (res) => {
+            if (res?.error) {
+              onError?.(res.error);
+              cleanup();
+            }
+          }
+        );
+
+        // Keep stream reference ready until call:accepted arrives.
+        localStreamRef.current = stream;
+      } catch (err) {
+        onError?.(err.message || "Could not access microphone/camera.");
+        cleanup();
+      }
+    },
+    [cleanup, getMedia, onError, socketRef]
+  );
+
+  const acceptCall = useCallback(async () => {
+    const activeCall = callRef.current;
+    if (!activeCall || !socketRef.current) return;
+
+    try {
+      const stream = await getMedia(activeCall.type);
+      createPeerConnection(activeCall.callId, stream);
+      setCall((prev) => (prev ? { ...prev, status: "connecting" } : prev));
+
+      socketRef.current.emit(
+        "call:accept",
+        { callId: activeCall.callId },
+        (res) => {
+          if (res?.error) {
+            onError?.(res.error);
+            cleanup();
+          }
+        }
+      );
+    } catch (err) {
+      onError?.(err.message || "Could not access microphone/camera.");
+      socketRef.current.emit("call:reject", { callId: activeCall.callId });
+      cleanup();
+    }
+  }, [cleanup, createPeerConnection, getMedia, onError, socketRef]);
+
+  const rejectCall = useCallback(() => {
+    const activeCall = callRef.current;
+    if (activeCall && socketRef.current) {
+      socketRef.current.emit("call:reject", { callId: activeCall.callId });
+    }
+    cleanup();
+  }, [cleanup, socketRef]);
+
+  const endCall = useCallback(() => {
+    const activeCall = callRef.current;
+    if (activeCall && socketRef.current) {
+      socketRef.current.emit("call:end", { callId: activeCall.callId });
+    }
+    cleanup();
+  }, [cleanup, socketRef]);
+
+  const toggleMute = useCallback(() => {
+    if (!localStreamRef.current) return;
+    const next = !muted;
+    localStreamRef.current.getAudioTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+    setMuted(next);
+  }, [muted]);
+
+  const toggleCamera = useCallback(() => {
+    if (!localStreamRef.current) return;
+    const next = !cameraOff;
+    localStreamRef.current.getVideoTracks().forEach((t) => {
+      t.enabled = !next;
+    });
+    setCameraOff(next);
+  }, [cameraOff]);
+
+  const bindSocketListeners = useCallback(
+    (socket) => {
+      socket.on("call:incoming", ({ callId, conversationId, type, caller }) => {
+        if (callRef.current) {
+          socket.emit("call:reject", { callId });
+          return;
+        }
+        setCall({
+          callId,
+          conversationId,
+          peer: caller,
+          type,
+          direction: "incoming",
+          status: "ringing",
+        });
+      });
+
+      socket.on("call:accepted", async ({ callId }) => {
+        const activeCall = callRef.current;
+        if (!activeCall || activeCall.callId !== callId || !localStreamRef.current) {
+          return;
+        }
+        try {
+          setCall((prev) => (prev ? { ...prev, status: "connecting" } : prev));
+          const pc = createPeerConnection(callId, localStreamRef.current);
+          const offer = await pc.createOffer();
+          await pc.setLocalDescription(offer);
+          socket.emit("call:offer", { callId, description: offer });
+        } catch (err) {
+          onError?.(err.message || "Failed to start call.");
+          endCall();
+        }
+      });
+
+      socket.on("call:offer", async ({ callId, description }) => {
+        const activeCall = callRef.current;
+        const pc = pcRef.current;
+        if (!activeCall || activeCall.callId !== callId || !pc) return;
+
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(description));
+          await flushCandidates(pc);
+          const answer = await pc.createAnswer();
+          await pc.setLocalDescription(answer);
+          socket.emit("call:answer", { callId, description: answer });
+          setCall((prev) => (prev ? { ...prev, status: "connected" } : prev));
+        } catch (err) {
+          onError?.(err.message || "Failed to connect call.");
+          endCall();
+        }
+      });
+
+      socket.on("call:answer", async ({ callId, description }) => {
+        const activeCall = callRef.current;
+        const pc = pcRef.current;
+        if (!activeCall || activeCall.callId !== callId || !pc) return;
+
+        try {
+          await pc.setRemoteDescription(new RTCSessionDescription(description));
+          await flushCandidates(pc);
+          setCall((prev) => (prev ? { ...prev, status: "connected" } : prev));
+        } catch (err) {
+          onError?.(err.message || "Failed to complete call setup.");
+          endCall();
+        }
+      });
+
+      socket.on("call:ice-candidate", async ({ callId, candidate }) => {
+        const activeCall = callRef.current;
+        const pc = pcRef.current;
+        if (!activeCall || activeCall.callId !== callId || !pc || !candidate) return;
+
+        if (pc.remoteDescription) {
+          try {
+            await pc.addIceCandidate(new RTCIceCandidate(candidate));
+          } catch {
+            // Ignore candidate errors on closed/renegotiating connections.
+          }
+        } else {
+          pendingCandidatesRef.current.push(candidate);
+        }
+      });
+
+      socket.on("call:rejected", ({ callId }) => {
+        if (callRef.current?.callId === callId) {
+          onError?.("Call was declined.");
+          cleanup();
+        }
+      });
+
+      socket.on("call:ended", ({ callId }) => {
+        if (callRef.current?.callId === callId) {
+          cleanup();
+        }
+      });
+    },
+    [cleanup, createPeerConnection, endCall, flushCandidates, onError]
+  );
+
+  useEffect(() => cleanup, [cleanup]);
+
+  return {
+    call,
+    localStream,
+    remoteStream,
+    muted,
+    cameraOff,
+    startCall,
+    acceptCall,
+    rejectCall,
+    endCall,
+    toggleMute,
+    toggleCamera,
+    bindSocketListeners,
+  };
+}

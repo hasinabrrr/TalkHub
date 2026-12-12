@@ -1,6 +1,8 @@
 
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
+import CallOverlay from "../components/call/CallOverlay";
+import { useWebRTCCall } from "../hooks/useWebRTCCall";
 import {
   ArrowLeft,
   CheckCheck,
@@ -85,6 +87,28 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [mobileSidebar, setMobileSidebar] = useState(false);
 
+  const socketRef = useRef(null);
+  const activeIdRef = useRef(activeId);
+
+  useEffect(() => {
+    activeIdRef.current = activeId;
+  }, [activeId]);
+
+  const {
+    call,
+    localStream,
+    remoteStream,
+    muted,
+    cameraOff,
+    startCall,
+    acceptCall,
+    rejectCall,
+    endCall,
+    toggleMute,
+    toggleCamera,
+    bindSocketListeners,
+  } = useWebRTCCall(socketRef, setError);
+
   const token = localStorage.getItem(TOKEN_KEY);
 
   const active = conversations.find(
@@ -106,13 +130,14 @@ export default function Dashboard() {
 
   useEffect(() => {
     const socket = io(API_URL, { auth: { token } });
+    socketRef.current = socket;
 
     socket.on("connect_error", (e) =>
       setError(`Live connection: ${e.message}`)
     );
 
     socket.on("message:new", (incoming) => {
-      if (incoming.conversationId !== activeId) return;
+      if (incoming.conversationId !== activeIdRef.current) return;
 
       setMessageThreads((threads) => {
         const current = threads[incoming.conversationId] || [];
@@ -132,13 +157,23 @@ export default function Dashboard() {
       refreshConversations().catch((e) => setError(e.message));
     });
 
-    if (activeId) socket.emit("conversation:join", activeId);
+    bindSocketListeners(socket);
 
     return () => {
-      if (activeId) socket.emit("conversation:leave", activeId);
+      socketRef.current = null;
       socket.disconnect();
     };
-  }, [activeId, refreshConversations, token]);
+  }, [bindSocketListeners, refreshConversations, token]);
+
+  useEffect(() => {
+    const socket = socketRef.current;
+    if (!socket || !activeId) return;
+
+    socket.emit("conversation:join", activeId);
+    return () => {
+      socket.emit("conversation:leave", activeId);
+    };
+  }, [activeId]);
 
   useEffect(() => {
     if (!activeId) return;
@@ -481,10 +516,30 @@ export default function Dashboard() {
               </div>
 
               <div className="th-chat-actions">
-                <button className="th-icon-button" title="Voice call">
+                <button
+                  className="th-icon-button"
+                  title="Voice call"
+                  onClick={() =>
+                    startCall({
+                      conversationId: active.id,
+                      peer: active.user,
+                      type: "audio",
+                    })
+                  }
+                >
                   <Phone size={19} />
                 </button>
-                <button className="th-icon-button" title="Video call">
+                <button
+                  className="th-icon-button"
+                  title="Video call"
+                  onClick={() =>
+                    startCall({
+                      conversationId: active.id,
+                      peer: active.user,
+                      type: "video",
+                    })
+                  }
+                >
                   <Video size={20} />
                 </button>
                 <button className="th-icon-button" title="More options">
@@ -610,6 +665,19 @@ export default function Dashboard() {
           </div>
         )}
       </main>
+
+      <CallOverlay
+        call={call}
+        localStream={localStream}
+        remoteStream={remoteStream}
+        muted={muted}
+        cameraOff={cameraOff}
+        onAccept={acceptCall}
+        onReject={rejectCall}
+        onEnd={endCall}
+        onToggleMute={toggleMute}
+        onToggleCamera={toggleCamera}
+      />
     </div>
   );
 }

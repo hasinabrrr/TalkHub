@@ -746,6 +746,17 @@ io.on("connection", (socket) => {
     activeCalls.delete(call.callId);
     callback?.({ ok: true });
   });
+
+  socket.on("disconnect", () => {
+    const userId = String(socket.user._id);
+    for (const [callId, call] of activeCalls.entries()) {
+      if (call.callerId === userId || call.calleeId === userId) {
+        const otherUserId = call.callerId === userId ? call.calleeId : call.callerId;
+        socket.to(`user:${otherUserId}`).emit("call:ended", { callId });
+        activeCalls.delete(callId);
+      }
+    }
+  });
 });
 
 function relayCallSignal(socket, data, eventName, fieldName, callback) {
