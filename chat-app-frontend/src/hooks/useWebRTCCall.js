@@ -138,15 +138,18 @@ export function useWebRTCCall(socketRef, onError) {
       window.webkitRTCPeerConnection;
 
     if (typeof PeerConnection !== "function") {
-      console.error("TalkHub WebRTC diagnostics:", {
+      const details = {
         secureContext: window.isSecureContext,
-        RTCPeerConnection: typeof window.RTCPeerConnection,
-        webkitRTCPeerConnection: typeof window.webkitRTCPeerConnection,
+        standardAPI: typeof window.RTCPeerConnection,
+        webkitAPI: typeof window.webkitRTCPeerConnection,
+        mediaDevices: typeof navigator.mediaDevices,
         userAgent: navigator.userAgent
-      });
+      };
+
+      console.error("TalkHub browser diagnostics:", details);
 
       throw new Error(
-        "WebRTC is unavailable. Please open TalkHub in Safari."
+        "WebRTC diagnostic: " + JSON.stringify(details)
       );
     }
 
