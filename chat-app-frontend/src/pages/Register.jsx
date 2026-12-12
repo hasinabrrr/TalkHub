@@ -88,7 +88,7 @@ function Register() {
 
         <button
           type="submit"
-          className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold py-3 rounded-xl"
+          className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
         >
           {busy ? "Creating account…" : "Create Account"}
         </button>
@@ -96,7 +96,7 @@ function Register() {
 
       <p className="text-center text-sm text-slate-500 mt-7">
         Already have an account?{" "}
-        <Link to="/" className="text-emerald-600 font-semibold">
+        <Link to="/" className="text-[#7563e8] font-semibold hover:text-[#5035cc]">
           Sign in
         </Link>
       </p>

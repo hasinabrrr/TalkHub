@@ -34,8 +34,8 @@ function Login() {
   return (
     <AuthLayout subtitle="Connect with people who matter.">
       <h2 className="text-2xl font-bold mb-2 text-slate-900">
-  Welcome back
-</h2>
+        Welcome back
+      </h2>
       <p className="text-slate-500 text-sm mb-7">
         Sign in to continue to your account.
       </p>
@@ -59,14 +59,14 @@ function Login() {
         />
 
         <div className="text-right mb-6">
-          <Link to="/forgot-password" className="text-sm text-emerald-600">
+          <Link to="/forgot-password" className="text-sm text-[#7563e8] hover:text-[#5035cc]">
             Forgot password?
           </Link>
         </div>
 
         <button
           type="submit"
-          className="w-full bg-emerald-500 hover:bg-emerald-600 text-white font-semibold py-3 rounded-xl"
+          className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
         >
           {busy ? "Signing in…" : "Sign In"}
         </button>
@@ -74,7 +74,7 @@ function Login() {
 
       <p className="text-center text-sm text-slate-500 mt-7">
         Don't have an account?{" "}
-        <Link to="/register" className="text-emerald-600 font-semibold">
+        <Link to="/register" className="text-[#7563e8] font-semibold">
           Create account
         </Link>
       </p>

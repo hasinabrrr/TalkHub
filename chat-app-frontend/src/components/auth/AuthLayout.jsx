@@ -1,10 +1,17 @@
+
 function AuthLayout({ subtitle, children }) {
   return (
-    <div className="min-h-screen bg-slate-50 flex items-center justify-center p-4">
-      <div className="w-full max-w-md bg-white rounded-2xl shadow-sm border border-slate-200 p-8">
-        <div className="mb-6">
-          <h1 className="text-xl font-bold text-emerald-600">TalkHub</h1>
-          {subtitle && <p className="text-sm text-slate-500 mt-1">{subtitle}</p>}
+    <div className="min-h-screen bg-[#f7f6ff] flex items-center justify-center p-4">
+      <div className="w-full max-w-sm bg-white rounded-2xl shadow-[0_12px_35px_rgba(101,69,232,0.10)] border border-[#e8e4fa] p-7">
+        <div className="mb-5">
+          <h1 className="text-xl font-bold text-[#7563e8]">
+            TalkHub
+          </h1>
+          {subtitle && (
+            <p className="text-sm text-slate-500 mt-1">
+              {subtitle}
+            </p>
+          )}
         </div>
         {children}
       </div>
