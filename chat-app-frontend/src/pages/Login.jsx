@@ -42,7 +42,7 @@ function Login() {
 
       <form onSubmit={handleLogin}>
         {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <div className="mx-4">
+        <div className="px-4">
           <AuthInput
             label="Email address"
             type="email"
@@ -66,7 +66,7 @@ function Login() {
           </Link>
         </div>
 
-        <div className="mx-4">
+        <div className="px-4">
           <button
             type="submit"
             className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
