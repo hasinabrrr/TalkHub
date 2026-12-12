@@ -131,14 +131,25 @@ export function useWebRTCCall(socketRef, onError) {
       );
     }
 
+
     // Check WebRTC support.
-    if (
-      typeof window.RTCPeerConnection !== "function"
-    ) {
+    const PeerConnection =
+      window.RTCPeerConnection ||
+      window.webkitRTCPeerConnection;
+
+    if (typeof PeerConnection !== "function") {
+      console.error("TalkHub WebRTC diagnostics:", {
+        secureContext: window.isSecureContext,
+        RTCPeerConnection: typeof window.RTCPeerConnection,
+        webkitRTCPeerConnection: typeof window.webkitRTCPeerConnection,
+        userAgent: navigator.userAgent
+      });
+
       throw new Error(
-        "WebRTC is not supported by this browser."
+        "WebRTC is unavailable. Please open TalkHub in Safari."
       );
     }
+
 
     // Check microphone and camera API.
     if (
