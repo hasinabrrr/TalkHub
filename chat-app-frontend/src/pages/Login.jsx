@@ -42,21 +42,23 @@ function Login() {
 
       <form onSubmit={handleLogin}>
         {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <AuthInput
-          label="Email address"
-          type="email"
-          placeholder="you@example.com"
-          value={email}
-          onChange={(e) => setEmail(e.target.value)}
-        />
+        <div className="mx-4">
+          <AuthInput
+            label="Email address"
+            type="email"
+            placeholder="you@example.com"
+            value={email}
+            onChange={(e) => setEmail(e.target.value)}
+          />
 
-        <AuthInput
-          label="Password"
-          type="password"
-          placeholder="Enter your password"
-          value={password}
-          onChange={(e) => setPassword(e.target.value)}
-        />
+          <AuthInput
+            label="Password"
+            type="password"
+            placeholder="Enter your password"
+            value={password}
+            onChange={(e) => setPassword(e.target.value)}
+          />
+        </div>
 
         <div className="text-right mb-6">
           <Link to="/forgot-password" className="text-sm text-[#7563e8] hover:text-[#5035cc]">
@@ -64,12 +66,14 @@ function Login() {
           </Link>
         </div>
 
-        <button
-          type="submit"
-          className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
-        >
-          {busy ? "Signing in…" : "Sign In"}
-        </button>
+        <div className="mx-4">
+          <button
+            type="submit"
+            className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
+          >
+            {busy ? "Signing in…" : "Sign In"}
+          </button>
+        </div>
       </form>
 
       <p className="text-center text-sm text-slate-500 mt-7">
