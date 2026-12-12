@@ -57,22 +57,40 @@ export function useWebRTCCall(socketRef, onError) {
     }
   }, []);
 
+
   const createPeerConnection = useCallback(
     (callId, stream) => {
-      const pc = new RTCPeerConnection({ iceServers: ICE_SERVERS });
+      const PeerConnection =
+        window.RTCPeerConnection ||
+        window.webkitRTCPeerConnection;
 
-      stream.getTracks().forEach((track) => pc.addTrack(track, stream));
+      if (!PeerConnection) {
+        throw new Error(
+          "WebRTC is unavailable in this browser."
+        );
+      }
+
+      const pc = new PeerConnection({
+        iceServers: ICE_SERVERS,
+      });
+
+      stream.getTracks().forEach((track) => {
+        pc.addTrack(track, stream);
+      });
 
       const inbound = new MediaStream();
       setRemoteStream(inbound);
 
       pc.ontrack = (event) => {
         const [firstStream] = event.streams;
+
         if (firstStream) {
           setRemoteStream(firstStream);
         } else {
           inbound.addTrack(event.track);
-          setRemoteStream(new MediaStream(inbound.getTracks()));
+          setRemoteStream(
+            new MediaStream(inbound.getTracks())
+          );
         }
       };
 
@@ -87,8 +105,12 @@ export function useWebRTCCall(socketRef, onError) {
 
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "connected") {
-          setCall((prev) => (prev ? { ...prev, status: "connected" } : prev));
-        } else if (["failed", "closed"].includes(pc.connectionState)) {
+          setCall((prev) =>
+            prev ? { ...prev, status: "connected" } : prev
+          );
+        } else if (
+          ["failed", "closed"].includes(pc.connectionState)
+        ) {
           cleanup();
         }
       };
@@ -98,6 +120,7 @@ export function useWebRTCCall(socketRef, onError) {
     },
     [cleanup, socketRef]
   );
+
 
 
   const getMedia = useCallback(async (type) => {
