@@ -99,18 +99,72 @@ export function useWebRTCCall(socketRef, onError) {
     [cleanup, socketRef]
   );
 
+
   const getMedia = useCallback(async (type) => {
-    if (!navigator.mediaDevices?.getUserMedia) {
-      throw new Error("Your browser does not support audio/video calls.");
+    // Check secure context (HTTPS).
+    if (!window.isSecureContext) {
+      throw new Error(
+        "TalkHub requires a secure HTTPS connection."
+      );
     }
-    const stream = await navigator.mediaDevices.getUserMedia({
-      audio: true,
-      video: type === "video",
-    });
-    localStreamRef.current = stream;
-    setLocalStream(stream);
-    return stream;
+
+    // Check WebRTC support.
+    if (
+      typeof window.RTCPeerConnection !== "function"
+    ) {
+      throw new Error(
+        "WebRTC is not supported by this browser."
+      );
+    }
+
+    // Check microphone and camera API.
+    if (
+      !navigator.mediaDevices ||
+      typeof navigator.mediaDevices.getUserMedia !== "function"
+    ) {
+      throw new Error(
+        "Microphone access is unavailable. Open TalkHub directly in Safari, check microphone permissions, and reload."
+      );
+    }
+
+    try {
+      const stream =
+        await navigator.mediaDevices.getUserMedia({
+          audio: true,
+          video: type === "video"
+        });
+
+      localStreamRef.current = stream;
+      setLocalStream(stream);
+
+      return stream;
+    } catch (err) {
+      console.error("TalkHub media error:", err);
+
+      if (err.name === "NotAllowedError") {
+        throw new Error(
+          "Microphone or camera permission was denied. Allow access in iPhone Settings."
+        );
+      }
+
+      if (err.name === "NotFoundError") {
+        throw new Error(
+          "No microphone or camera was found."
+        );
+      }
+
+      if (err.name === "NotReadableError") {
+        throw new Error(
+          "Microphone or camera is being used by another application."
+        );
+      }
+
+      throw new Error(
+        `Could not access microphone or camera: ${err.message}`
+      );
+    }
   }, []);
+
 
   const startCall = useCallback(
     async ({ conversationId, peer, type }) => {
