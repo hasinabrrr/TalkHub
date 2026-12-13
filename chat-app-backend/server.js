@@ -94,6 +94,11 @@ const userSchema = new mongoose.Schema(
       trim: true,
     },
     passwordHash: { type: String, required: true },
+    role: {
+      type: String,
+      enum: ["user", "admin"],
+      default: "user",
+    },
   },
   { timestamps: true }
 );
@@ -161,6 +166,7 @@ function publicUser(user) {
     id: String(user._id),
     name: user.name,
     email: user.email,
+    role: user.role || "user",
   };
 }
 
@@ -517,7 +523,7 @@ app.post(
     });
 
     if (!conversation) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await fs.promises.unlink(req.file.path).catch(() => { });
       return res.status(404).json({
         message: "Conversation not found",
       });
@@ -526,7 +532,7 @@ app.post(
     const duration = Number(req.body.duration || 0);
 
     if (!Number.isFinite(duration) || duration < 0 || duration > 300) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await fs.promises.unlink(req.file.path).catch(() => { });
       return res.status(400).json({
         message: "Invalid audio duration",
       });
@@ -572,7 +578,7 @@ app.post(
 
       res.status(201).json({ message: payload });
     } catch (error) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await fs.promises.unlink(req.file.path).catch(() => { });
       throw error;
     }
   })
@@ -768,7 +774,7 @@ function relayCallSignal(socket, data, eventName, fieldName, callback) {
     ![call.callerId, call.calleeId].includes(String(socket.user._id)) ||
     !data[fieldName]
   ) {
-   return callback?.({ error: "Invalid call signal" });
+    return callback?.({ error: "Invalid call signal" });
   }
 
   const otherUserId =
@@ -823,7 +829,42 @@ app.use((error, _req, res, _next) => {
     message: "Server error. Check the backend logs.",
   });
 });
+//admin
+async function ensureAdminAccount() {
+  const email = String(process.env.ADMIN_EMAIL || "")
+    .trim()
+    .toLowerCase();
 
+  const password = String(process.env.ADMIN_PASSWORD || "");
+
+  if (!email || !password) {
+    throw new Error("ADMIN_EMAIL or ADMIN_PASSWORD is missing");
+  }
+
+  const existingAdmin = await User.findOne({ email });
+
+  if (existingAdmin) {
+    if (existingAdmin.role !== "admin") {
+      throw new Error(
+        "ADMIN_EMAIL belongs to a normal user. Please use a different email."
+      );
+    }
+
+    console.log("TalkHub Admin account already exists");
+    return;
+  }
+
+  const passwordHash = await bcrypt.hash(password, 12);
+
+  await User.create({
+    name: "TalkHub Admin",
+    email,
+    passwordHash,
+    role: "admin",
+  });
+
+  console.log("TalkHub Admin account created successfully");
+}
 // Start server
 async function startServer() {
   if (!process.env.MONGODB_URI) {
@@ -835,7 +876,7 @@ async function startServer() {
   }
 
   await mongoose.connect(process.env.MONGODB_URI);
-
+  await ensureAdminAccount();
   const port = Number(process.env.PORT || 5000);
 
   server.listen(port, () => {

@@ -517,7 +517,7 @@ app.post(
     });
 
     if (!conversation) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await fs.promises.unlink(req.file.path).catch(() => { });
       return res.status(404).json({
         message: "Conversation not found",
       });
@@ -526,7 +526,7 @@ app.post(
     const duration = Number(req.body.duration || 0);
 
     if (!Number.isFinite(duration) || duration < 0 || duration > 300) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await fs.promises.unlink(req.file.path).catch(() => { });
       return res.status(400).json({
         message: "Invalid audio duration",
       });
@@ -572,7 +572,7 @@ app.post(
 
       res.status(201).json({ message: payload });
     } catch (error) {
-      await fs.promises.unlink(req.file.path).catch(() => {});
+      await fs.promises.unlink(req.file.path).catch(() => { });
       throw error;
     }
   })
@@ -589,269 +589,270 @@ io.use(async (socket, next) => {
 });
 
 io.on("connection", (socket) => {
- 
-const activeCalls = new Map();
 
-io.on("connection", (socket) => {
-  
-const activeCalls = new Map();
+  const activeCalls = new Map();
 
-io.on("connection", (socket) => {
-  socket.join(`user:${socket.user._id}`);
+  io.on("connection", (socket) => {
 
-  socket.on("conversation:join", async (conversationId, callback) => {
-    try {
-      const conversation = await Conversation.findOne({
-        _id: conversationId,
-        members: socket.user._id,
+    const activeCalls = new Map();
+
+    io.on("connection", (socket) => {
+      socket.join(`user:${socket.user._id}`);
+
+      socket.on("conversation:join", async (conversationId, callback) => {
+        try {
+          const conversation = await Conversation.findOne({
+            _id: conversationId,
+            members: socket.user._id,
+          });
+
+          if (!conversation) {
+            return callback?.({ error: "Conversation not found" });
+          }
+
+          socket.join(String(conversation._id));
+          callback?.({ ok: true });
+        } catch {
+          callback?.({ error: "Invalid conversation" });
+        }
       });
 
-      if (!conversation) {
-        return callback?.({ error: "Conversation not found" });
-      }
+      socket.on("conversation:leave", (conversationId) => {
+        socket.leave(String(conversationId));
+      });
 
-      socket.join(String(conversation._id));
-      callback?.({ ok: true });
-    } catch {
-      callback?.({ error: "Invalid conversation" });
-    }
-  });
+      socket.on("call:invite", async (data = {}, callback) => {
+        try {
+          const { callId, conversationId, toUserId, type } = data;
 
-  socket.on("conversation:leave", (conversationId) => {
-    socket.leave(String(conversationId));
-  });
+          if (
+            typeof callId !== "string" ||
+            callId.length > 100 ||
+            !["audio", "video"].includes(type) ||
+            !mongoose.isValidObjectId(conversationId) ||
+            !mongoose.isValidObjectId(toUserId)
+          ) {
+            return callback?.({ error: "Invalid call details" });
+          }
 
-  socket.on("call:invite", async (data = {}, callback) => {
-    try {
-      const { callId, conversationId, toUserId, type } = data;
+          const conversation = await Conversation.findOne({
+            _id: conversationId,
+            members: { $all: [socket.user._id, toUserId] },
+          });
+
+          if (!conversation || String(toUserId) === String(socket.user._id)) {
+            return callback?.({ error: "Invalid call recipient" });
+          }
+
+          if (activeCalls.has(callId)) {
+            return callback?.({ error: "Call already exists" });
+          }
+
+          const recipientBusy = [...activeCalls.values()].some(
+            (call) =>
+              call.calleeId === String(toUserId) ||
+              call.callerId === String(toUserId)
+          );
+
+          if (recipientBusy) {
+            return callback?.({ error: "User is busy" });
+          }
+
+          const call = {
+            callId,
+            conversationId: String(conversation._id),
+            callerId: String(socket.user._id),
+            calleeId: String(toUserId),
+            type,
+            status: "ringing",
+          };
+
+          activeCalls.set(callId, call);
+
+          socket.to(`user:${toUserId}`).emit("call:incoming", {
+            callId,
+            conversationId: call.conversationId,
+            type,
+            caller: publicUser(socket.user),
+          });
+
+          callback?.({ ok: true });
+        } catch {
+          callback?.({ error: "Could not start call" });
+        }
+      });
+
+      socket.on("call:accept", (data = {}, callback) => {
+        const call = activeCalls.get(data.callId);
+
+        if (
+          !call ||
+          call.calleeId !== String(socket.user._id) ||
+          call.status !== "ringing"
+        ) {
+          return callback?.({ error: "Call is no longer available" });
+        }
+
+        call.status = "accepted";
+
+        socket.to(`user:${call.callerId}`).emit("call:accepted", {
+          callId: call.callId,
+          type: call.type,
+        });
+
+        callback?.({ ok: true });
+      });
+
+      socket.on("call:reject", (data = {}, callback) => {
+        const call = activeCalls.get(data.callId);
+
+        if (!call || call.calleeId !== String(socket.user._id)) {
+          return callback?.({ error: "Invalid call" });
+        }
+
+        socket.to(`user:${call.callerId}`).emit("call:rejected", {
+          callId: call.callId,
+        });
+
+        activeCalls.delete(call.callId);
+        callback?.({ ok: true });
+      });
+
+      socket.on("call:offer", (data = {}, callback) => {
+        relayCallSignal(socket, data, "call:offer", "description", callback);
+      });
+
+      socket.on("call:answer", (data = {}, callback) => {
+        relayCallSignal(socket, data, "call:answer", "description", callback);
+      });
+
+      socket.on("call:ice-candidate", (data = {}, callback) => {
+        relayCallSignal(socket, data, "call:ice-candidate", "candidate", callback);
+      });
+
+      socket.on("call:end", (data = {}, callback) => {
+        const call = activeCalls.get(data.callId);
+
+        if (
+          !call ||
+          ![call.callerId, call.calleeId].includes(String(socket.user._id))
+        ) {
+          return callback?.({ error: "Invalid call" });
+        }
+
+        const otherUserId =
+          call.callerId === String(socket.user._id)
+            ? call.calleeId
+            : call.callerId;
+
+        socket.to(`user:${otherUserId}`).emit("call:ended", {
+          callId: call.callId,
+        });
+
+        activeCalls.delete(call.callId);
+        callback?.({ ok: true });
+      });
+    });
+
+    function relayCallSignal(socket, data, eventName, fieldName, callback) {
+      const call = activeCalls.get(data.callId);
 
       if (
-        typeof callId !== "string" ||
-        callId.length > 100 ||
-        !["audio", "video"].includes(type) ||
-        !mongoose.isValidObjectId(conversationId) ||
-        !mongoose.isValidObjectId(toUserId)
+        !call ||
+        call.status !== "accepted" ||
+        ![call.callerId, call.calleeId].includes(String(socket.user._id)) ||
+        !data[fieldName]
       ) {
-        return callback?.({ error: "Invalid call details" });
+        return callback?.({ error: "Invalid call signal" });
       }
 
-      const conversation = await Conversation.findOne({
-        _id: conversationId,
-        members: { $all: [socket.user._id, toUserId] },
-      });
+      const otherUserId =
+        call.callerId === String(socket.user._id)
+          ? call.calleeId
+          : call.callerId;
 
-      if (!conversation || String(toUserId) === String(socket.user._id)) {
-        return callback?.({ error: "Invalid call recipient" });
-      }
-
-      if (activeCalls.has(callId)) {
-        return callback?.({ error: "Call already exists" });
-      }
-
-      const recipientBusy = [...activeCalls.values()].some(
-        (call) =>
-          call.calleeId === String(toUserId) ||
-          call.callerId === String(toUserId)
-      );
-
-      if (recipientBusy) {
-        return callback?.({ error: "User is busy" });
-      }
-
-      const call = {
-        callId,
-        conversationId: String(conversation._id),
-        callerId: String(socket.user._id),
-        calleeId: String(toUserId),
-        type,
-        status: "ringing",
-      };
-
-      activeCalls.set(callId, call);
-
-      socket.to(`user:${toUserId}`).emit("call:incoming", {
-        callId,
-        conversationId: call.conversationId,
-        type,
-        caller: publicUser(socket.user),
+      socket.to(`user:${otherUserId}`).emit(eventName, {
+        callId: call.callId,
+        [fieldName]: data[fieldName],
       });
 
       callback?.({ ok: true });
-    } catch {
-      callback?.({ error: "Could not start call" });
     }
   });
 
-  socket.on("call:accept", (data = {}, callback) => {
-    const call = activeCalls.get(data.callId);
-
-    if (
-      !call ||
-      call.calleeId !== String(socket.user._id) ||
-      call.status !== "ringing"
-    ) {
-      return callback?.({ error: "Call is no longer available" });
+  // Error handling
+  app.use((error, _req, res, _next) => {
+    if (error.code === 11000) {
+      return res.status(409).json({
+        message: "An account with this email already exists",
+      });
     }
 
-    call.status = "accepted";
-
-    socket.to(`user:${call.callerId}`).emit("call:accepted", {
-      callId: call.callId,
-      type: call.type,
-    });
-
-    callback?.({ ok: true });
-  });
-
-  socket.on("call:reject", (data = {}, callback) => {
-    const call = activeCalls.get(data.callId);
-
-    if (!call || call.calleeId !== String(socket.user._id)) {
-      return callback?.({ error: "Invalid call" });
-    }
-
-    socket.to(`user:${call.callerId}`).emit("call:rejected", {
-      callId: call.callId,
-    });
-
-    activeCalls.delete(call.callId);
-    callback?.({ ok: true });
-  });
-
-  socket.on("call:offer", (data = {}, callback) => {
-    relayCallSignal(socket, data, "call:offer", "description", callback);
-  });
-
-  socket.on("call:answer", (data = {}, callback) => {
-    relayCallSignal(socket, data, "call:answer", "description", callback);
-  });
-
-  socket.on("call:ice-candidate", (data = {}, callback) => {
-    relayCallSignal(socket, data, "call:ice-candidate", "candidate", callback);
-  });
-
-  socket.on("call:end", (data = {}, callback) => {
-    const call = activeCalls.get(data.callId);
-
-    if (
-      !call ||
-      ![call.callerId, call.calleeId].includes(String(socket.user._id))
-    ) {
-      return callback?.({ error: "Invalid call" });
-    }
-
-    const otherUserId =
-      call.callerId === String(socket.user._id)
-        ? call.calleeId
-        : call.callerId;
-
-    socket.to(`user:${otherUserId}`).emit("call:ended", {
-      callId: call.callId,
-    });
-
-    activeCalls.delete(call.callId);
-    callback?.({ ok: true });
-  });
-});
-
-function relayCallSignal(socket, data, eventName, fieldName, callback) {
-  const call = activeCalls.get(data.callId);
-
-  if (
-    !call ||
-    call.status !== "accepted" ||
-    ![call.callerId, call.calleeId].includes(String(socket.user._id)) ||
-    !data[fieldName]
-  ) {
-    return callback?.({ error: "Invalid call signal" });
-  }
-
-  const otherUserId =
-    call.callerId === String(socket.user._id)
-      ? call.calleeId
-      : call.callerId;
-
-  socket.to(`user:${otherUserId}`).emit(eventName, {
-    callId: call.callId,
-    [fieldName]: data[fieldName],
-  });
-
-  callback?.({ ok: true });
-}
-});
-
-// Error handling
-app.use((error, _req, res, _next) => {
-  if (error.code === 11000) {
-    return res.status(409).json({
-      message: "An account with this email already exists",
-    });
-  }
-
-  if (error.name === "CastError") {
-    return res.status(400).json({
-      message: "Invalid identifier",
-    });
-  }
-
-  if (error instanceof multer.MulterError) {
-    if (error.code === "LIMIT_FILE_SIZE") {
+    if (error.name === "CastError") {
       return res.status(400).json({
-        message: "Audio file must be 10 MB or smaller",
+        message: "Invalid identifier",
       });
     }
 
-    return res.status(400).json({
-      message: "Audio upload failed",
-    });
-  }
+    if (error instanceof multer.MulterError) {
+      if (error.code === "LIMIT_FILE_SIZE") {
+        return res.status(400).json({
+          message: "Audio file must be 10 MB or smaller",
+        });
+      }
 
-  if (error.message === "Unsupported audio format") {
-    return res.status(400).json({
-      message: error.message,
-    });
-  }
-
-  console.error(error);
-
-      activeCalls.set(callId, call);
-
-      socket.to(`user:${toUserId}`).emit("call:incoming", {
-        callId,
-        conversationId: call.conversationId,
-        type,
-        caller: publicUser(socket.user),
+      return res.status(400).json({
+        message: "Audio upload failed",
       });
+    }
 
-      callback?.({ ok: true });
-    } catch {
-      callback?.({ err
+    if (error.message === "Unsupported audio format") {
+      return res.status(400).json({
+        message: error.message,
+      });
+    }
+
+    console.error(error);
+
+    activeCalls.set(callId, call);
+
+    socket.to(`user:${toUserId}`).emit("call:incoming", {
+      callId,
+      conversationId: call.conversationId,
+      type,
+      caller: publicUser(socket.user),
+    });
+
+    callback?.({ ok: true });
+  } catch {
+    callback?.({
+      err
 
   res.status(500).json({
-    message: "Server error. Check the backend logs.",
-  });
-});
+        message: "Server error. Check the backend logs.",
+      });
+    });
 
-// Start server
-async function startServer() {
-  if (!process.env.MONGODB_URI) {
-    throw new Error("MONGODB_URI is missing from chat-app-backend/.env");
-  }
+    // Start server
+    async function startServer() {
+      if (!process.env.MONGODB_URI) {
+        throw new Error("MONGODB_URI is missing from chat-app-backend/.env");
+      }
 
-  if (!process.env.JWT_SECRET) {
-    throw new Error("JWT_SECRET is missing from chat-app-backend/.env");
-  }
+      if (!process.env.JWT_SECRET) {
+        throw new Error("JWT_SECRET is missing from chat-app-backend/.env");
+      }
 
-  await mongoose.connect(process.env.MONGODB_URI);
+      await mongoose.connect(process.env.MONGODB_URI);
 
-  const port = Number(process.env.PORT || 5000);
+      const port = Number(process.env.PORT || 5000);
 
-  server.listen(port, () => {
-    console.log(`TalkHub API and Socket.IO running on port ${port}`);
-  });
-}
+      server.listen(port, () => {
+        console.log(`TalkHub API and Socket.IO running on port ${port}`);
+      });
+    }
 
-startServer().catch((error) => {
-  console.error("Backend startup failed:", error.message);
-  process.exit(1);
-});
+    startServer().catch((error) => {
+      console.error("Backend startup failed:", error.message);
+      process.exit(1);
+    });
