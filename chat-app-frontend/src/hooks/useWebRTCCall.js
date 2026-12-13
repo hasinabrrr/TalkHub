@@ -1,5 +1,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+const ringtone = new Audio("/ringtone.mp3");
+ringtone.loop = true;
 
+function playRingtone() {
+  ringtone.currentTime = 0;
+  ringtone.play().catch((err) => {
+    console.log("Ringtone playback blocked:", err);
+  });
+}
+
+function stopRingtone() {
+  ringtone.pause();
+  ringtone.currentTime = 0;
+}
 const ICE_SERVERS = [
   {
     urls: "stun:stun.relay.metered.ca:80",
@@ -45,6 +58,18 @@ export function useWebRTCCall(socketRef, onError) {
     callRef.current = call;
   }, [call]);
 
+  useEffect(() => {
+    if (call?.status === "ringing") {
+      playRingtone();
+    } else {
+      stopRingtone();
+    }
+
+    return () => {
+      stopRingtone();
+    };
+  }, [call?.status, call?.direction]);
+
   const cleanup = useCallback(() => {
     if (pcRef.current) {
       pcRef.current.onicecandidate = null;
@@ -59,6 +84,7 @@ export function useWebRTCCall(socketRef, onError) {
       localStreamRef.current = null;
     }
 
+    stopRingtone();
     pendingCandidatesRef.current = [];
     setLocalStream(null);
     setRemoteStream(null);
