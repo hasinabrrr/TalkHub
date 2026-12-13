@@ -22,13 +22,25 @@ function Login() {
     }
 
     setBusy(true);
+
     try {
-      const session = await api("/api/auth/login", { method: "POST", body: JSON.stringify({ email, password }) });
+      const session = await api("/api/auth/login", {
+        method: "POST",
+        body: JSON.stringify({ email, password }),
+      });
+
       saveSession(session);
-      navigate("/dashboard", { replace: true });
+
+      if (session.user.role === "admin") {
+        navigate("/admin", { replace: true });
+      } else {
+        navigate("/dashboard", { replace: true });
+      }
     } catch (requestError) {
       setError(requestError.message);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
@@ -36,13 +48,19 @@ function Login() {
       <h2 className="text-2xl font-bold mb-2 text-slate-900">
         Welcome back
       </h2>
+
       <p className="text-slate-500 text-sm mb-7">
         Sign in to continue to your account.
       </p>
 
       <form onSubmit={handleLogin}>
-        {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
-        <div className="px-4">
+        {error && (
+          <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+            {error}
+          </p>
+        )}
+
+        <div className="w-full">
           <AuthInput
             label="Email address"
             type="email"
@@ -66,14 +84,13 @@ function Login() {
           </Link>
         </div>
 
-        <div className="px-4">
-          <button
-            type="submit"
-            className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
-          >
-            {busy ? "Signing in…" : "Sign In"}
-          </button>
-        </div>
+        <button
+          type="submit"
+          disabled={busy}
+          className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
+        >
+          {busy ? "Signing in…" : "Sign In"}
+        </button>
       </form>
 
       <p className="text-center text-sm text-slate-500 mt-7">

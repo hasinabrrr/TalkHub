@@ -230,7 +230,15 @@ const authenticate = asyncRoute(async (req, res, next) => {
     });
   }
 });
+const requireAdmin = (req, res, next) => {
+  if (req.user?.role !== "admin") {
+    return res.status(403).json({
+      message: "Admin access required",
+    });
+  }
 
+  next();
+};
 // Basic routes
 app.get("/", (_req, res) => {
   res.json({
@@ -338,7 +346,90 @@ app.get(
     res.json({ users: users.map(publicUser) });
   })
 );
+// Admin: Get all registered users
+app.get(
+  "/api/admin/users",
+  authenticate,
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const users = await User.find({})
+      .select("name email role createdAt")
+      .sort({ createdAt: -1 });
 
+    res.json({
+      users: users.map(publicUser),
+    });
+  })
+);
+// Admin: Get conversations of a selected user
+app.get(
+  "/api/admin/users/:userId/conversations",
+  authenticate,
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const user = await User.findById(req.params.userId);
+
+    if (!user) {
+      return res.status(404).json({
+        message: "User not found",
+      });
+    }
+
+    const conversations = await Conversation.find({
+      members: user._id,
+    })
+      .populate("members", "name email")
+      .sort({ lastMessageAt: -1 });
+
+    res.json({
+      conversations: conversations.map((conversation) => ({
+        id: String(conversation._id),
+        members: conversation.members.map(publicUser),
+        lastMessage: conversation.lastMessage,
+        updatedAt: conversation.lastMessageAt,
+      })),
+    });
+  })
+);
+// Admin: Get messages of a selected conversation
+app.get(
+  "/api/admin/conversations/:conversationId/messages",
+  authenticate,
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const conversation = await Conversation.findById(
+      req.params.conversationId
+    );
+
+    if (!conversation) {
+      return res.status(404).json({
+        message: "Conversation not found",
+      });
+    }
+
+    const messages = await Message.find({
+      conversation: conversation._id,
+    })
+      .populate("sender", "name email")
+      .sort({ createdAt: -1 })
+      .limit(200)
+      .lean();
+
+    messages.reverse();
+
+    res.json({
+      messages: messages.map((message) => ({
+        id: String(message._id),
+        sender: publicUser(message.sender),
+        type: message.type,
+        text: message.text,
+        audioUrl: message.audioUrl,
+        duration: message.duration,
+        createdAt: message.createdAt,
+      })),
+    });
+  })
+);
 // Conversations
 app.get(
   "/api/conversations",
