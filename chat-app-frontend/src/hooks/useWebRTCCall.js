@@ -1,8 +1,29 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const ICE_SERVERS = [
-  { urls: "stun:stun.l.google.com:19302" },
-  { urls: "stun:stun1.l.google.com:19302" },
+const iceServers = [
+  {
+    urls: "stun:stun.relay.metered.ca:80",
+  },
+  {
+    urls: "turn:standard.relay.metered.ca:80",
+    username: "ca3e325d24fbf4ce8043b50d",
+    credential: "UOnznD3Bli1+wgUC",
+  },
+  {
+    urls: "turn:standard.relay.metered.ca:80?transport=tcp",
+    username: "ca3e325d24fbf4ce8043b50d",
+    credential: "UOnznD3Bli1+wgUC",
+  },
+  {
+    urls: "turn:standard.relay.metered.ca:443",
+    username: "ca3e325d24fbf4ce8043b50d",
+    credential: "UOnznD3Bli1+wgUC",
+  },
+  {
+    urls: "turns:standard.relay.metered.ca:443?transport=tcp",
+    username: "ca3e325d24fbf4ce8043b50d",
+    credential: "UOnznD3Bli1+wgUC",
+  },
 ];
 
 /**
