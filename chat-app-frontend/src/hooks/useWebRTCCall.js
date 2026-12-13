@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
-const iceServers = [
+const ICE_SERVERS = [
   {
     urls: "stun:stun.relay.metered.ca:80",
   },
