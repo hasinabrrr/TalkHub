@@ -102,7 +102,13 @@ export function useWebRTCCall(socketRef, onError) {
           });
         }
       };
+      pc.oniceconnectionstatechange = () => {
+        console.log("TalkHub ICE State:", pc.iceConnectionState);
+      };
 
+      pc.onicegatheringstatechange = () => {
+        console.log("TalkHub ICE Gathering:", pc.iceGatheringState);
+      };
       pc.onconnectionstatechange = () => {
         if (pc.connectionState === "connected") {
           setCall((prev) =>
@@ -374,16 +380,18 @@ export function useWebRTCCall(socketRef, onError) {
       socket.on("call:ice-candidate", async ({ callId, candidate }) => {
         const activeCall = callRef.current;
         const pc = pcRef.current;
-        if (!activeCall || activeCall.callId !== callId || !pc || !candidate) return;
 
-        if (pc.remoteDescription) {
-          try {
-            await pc.addIceCandidate(new RTCIceCandidate(candidate));
-          } catch {
-            // Ignore candidate errors on closed/renegotiating connections.
-          }
-        } else {
+        if (!activeCall || activeCall.callId !== callId || !candidate) return;
+
+        if (!pc || !pc.remoteDescription) {
           pendingCandidatesRef.current.push(candidate);
+          return;
+        }
+
+        try {
+          await pc.addIceCandidate(new RTCIceCandidate(candidate));
+        } catch (err) {
+          console.error("ICE candidate error:", err);
         }
       });
 
