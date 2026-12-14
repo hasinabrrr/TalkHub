@@ -364,29 +364,26 @@ app.patch(
   })
 );
 
-// User search
+// Find one account by its exact email address (never list all users).
 app.get(
   "/api/users",
   authenticate,
   asyncRoute(async (req, res) => {
-    const search = String(req.query.search || "").trim();
-    const filter = { _id: { $ne: req.user._id } };
+    const email = String(req.query.search || "").trim().toLowerCase();
 
-    if (search) {
-      const safeSearch = search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-
-      filter.$or = [
-        { name: { $regex: safeSearch, $options: "i" } },
-        { email: { $regex: safeSearch, $options: "i" } },
-      ];
+    // Do not expose a directory of registered accounts.
+    if (!email || !/^\S+@\S+\.\S+$/.test(email)) {
+      return res.json({ users: [] });
     }
 
-    const users = await User.find(filter)
-      .select("name email avatar")
-      .sort({ name: 1 })
-      .limit(50);
+    const user = await User.findOne({
+      email,
+      _id: { $ne: req.user._id },
+    }).select("name email avatar");
 
-    res.json({ users: users.map(publicUser) });
+    return res.json({
+      users: user ? [publicUser(user)] : [],
+    });
   })
 );
 // Admin: Get all registered users
