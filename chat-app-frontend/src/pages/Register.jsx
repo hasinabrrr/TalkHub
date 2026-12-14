@@ -34,27 +34,44 @@ function Register() {
     }
 
     setBusy(true);
+
     try {
-      const session = await api("/api/auth/register", { method: "POST", body: JSON.stringify({ name, email, password }) });
+      const session = await api("/api/auth/register", {
+        method: "POST",
+        body: JSON.stringify({ name, email, password }),
+      });
+
       saveSession(session);
       navigate("/dashboard", { replace: true });
     } catch (requestError) {
       setError(requestError.message);
-    } finally { setBusy(false); }
+    } finally {
+      setBusy(false);
+    }
   }
 
   return (
     <AuthLayout subtitle="Join TalkHub and start connecting.">
-      <h2 className="text-2xl font-bold mb-2">
-        Create your account
-      </h2>
+      <div className="mb-7">
+        <h2 className="text-3xl font-black mb-2 text-[#17162d] tracking-tight">
+          Create your account
+        </h2>
 
-      <p className="text-slate-500 text-sm mb-7">
-        Enter your details to get started.
-      </p>
+        <p className="text-[#858293] text-sm">
+          Enter your details to get started.
+        </p>
+      </div>
 
       <form onSubmit={handleRegister}>
-        {error && <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">{error}</p>}
+        {error && (
+          <p
+            role="alert"
+            className="mb-4 rounded-xl bg-red-50 border border-red-100 p-3 text-sm text-red-700"
+          >
+            {error}
+          </p>
+        )}
+
         <AuthInput
           label="Full name"
           placeholder="Enter your name"
@@ -88,15 +105,19 @@ function Register() {
 
         <button
           type="submit"
-          className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
+          disabled={busy}
+          className="w-full bg-[#17162d] hover:bg-[#292743] disabled:opacity-60 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-[#17162d]/15 transition-all duration-200 hover:-translate-y-0.5"
         >
           {busy ? "Creating account…" : "Create Account"}
         </button>
       </form>
 
-      <p className="text-center text-sm text-slate-500 mt-7">
+      <p className="text-center text-sm text-[#858293] mt-8">
         Already have an account?{" "}
-        <Link to="/" className="text-[#7563e8] font-semibold hover:text-[#5035cc]">
+        <Link
+          to="/"
+          className="text-[#d9824e] font-bold hover:text-[#b96536] transition"
+        >
           Sign in
         </Link>
       </p>

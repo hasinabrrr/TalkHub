@@ -1,8 +1,8 @@
 
 function AuthInput({ label, type = "text", placeholder, value, onChange }) {
   return (
-    <div className="mb-4">
-      <label className="block text-sm font-medium text-[#252641] mb-1.5">
+    <div className="mb-5">
+      <label className="block text-sm font-semibold text-[#25243b] mb-2">
         {label}
       </label>
 
@@ -11,7 +11,7 @@ function AuthInput({ label, type = "text", placeholder, value, onChange }) {
         placeholder={placeholder}
         value={value}
         onChange={onChange}
-        className="w-full rounded-xl border border-[#e8e4fa] bg-[#f8f7fd] px-3.5 py-3 text-sm text-[#252641] placeholder:text-slate-400 focus:border-[#7563e8] focus:outline-none focus:ring-2 focus:ring-[#7563e8]/20 transition"
+        className="w-full rounded-2xl border border-[#e8e1d8] bg-white px-4 py-3.5 text-sm text-[#25243b] placeholder:text-[#aaa6a0] outline-none transition-all duration-200 focus:border-[#f2a36c] focus:ring-4 focus:ring-[#ffb77e]/20"
       />
     </div>
   );

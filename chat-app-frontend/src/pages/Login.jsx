@@ -45,41 +45,47 @@ function Login() {
 
   return (
     <AuthLayout subtitle="Connect with people who matter.">
-      <h2 className="text-2xl font-bold mb-2 text-slate-900">
-        Welcome back
-      </h2>
+      <div className="mb-7">
+        <h2 className="text-3xl font-black mb-2 text-[#17162d] tracking-tight">
+          Welcome back!
+        </h2>
 
-      <p className="text-slate-500 text-sm mb-7">
-        Sign in to continue to your account.
-      </p>
+        <p className="text-[#858293] text-sm">
+          Sign in to continue to your account.
+        </p>
+      </div>
 
       <form onSubmit={handleLogin}>
         {error && (
-          <p role="alert" className="mb-4 rounded-lg bg-red-50 p-3 text-sm text-red-700">
+          <p
+            role="alert"
+            className="mb-4 rounded-xl bg-red-50 border border-red-100 p-3 text-sm text-red-700"
+          >
             {error}
           </p>
         )}
 
-        <div className="w-full">
-          <AuthInput
-            label="Email address"
-            type="email"
-            placeholder="you@example.com"
-            value={email}
-            onChange={(e) => setEmail(e.target.value)}
-          />
+        <AuthInput
+          label="Email address"
+          type="email"
+          placeholder="you@example.com"
+          value={email}
+          onChange={(e) => setEmail(e.target.value)}
+        />
 
-          <AuthInput
-            label="Password"
-            type="password"
-            placeholder="Enter your password"
-            value={password}
-            onChange={(e) => setPassword(e.target.value)}
-          />
-        </div>
+        <AuthInput
+          label="Password"
+          type="password"
+          placeholder="Enter your password"
+          value={password}
+          onChange={(e) => setPassword(e.target.value)}
+        />
 
-        <div className="text-right mb-6">
-          <Link to="/forgot-password" className="text-sm text-[#7563e8] hover:text-[#5035cc]">
+        <div className="text-right mb-6 -mt-1">
+          <Link
+            to="/forgot-password"
+            className="text-sm font-semibold text-[#d9824e] hover:text-[#b96536] transition"
+          >
             Forgot password?
           </Link>
         </div>
@@ -87,15 +93,18 @@ function Login() {
         <button
           type="submit"
           disabled={busy}
-          className="w-full bg-gradient-to-r from-[#7563e8] to-[#5035cc] hover:opacity-90 text-white font-semibold py-3 rounded-xl shadow-md shadow-purple-200 transition"
+          className="w-full bg-[#17162d] hover:bg-[#292743] disabled:opacity-60 text-white font-bold py-3.5 rounded-2xl shadow-lg shadow-[#17162d]/15 transition-all duration-200 hover:-translate-y-0.5"
         >
           {busy ? "Signing in…" : "Sign In"}
         </button>
       </form>
 
-      <p className="text-center text-sm text-slate-500 mt-7">
+      <p className="text-center text-sm text-[#858293] mt-8">
         Don't have an account?{" "}
-        <Link to="/register" className="text-[#7563e8] font-semibold">
+        <Link
+          to="/register"
+          className="text-[#d9824e] font-bold hover:text-[#b96536] transition"
+        >
           Create account
         </Link>
       </p>

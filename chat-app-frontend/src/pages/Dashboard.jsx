@@ -1,81 +1,59 @@
-
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { io } from "socket.io-client";
 import CallOverlay from "../components/call/CallOverlay";
 import { useWebRTCCall } from "../hooks/useWebRTCCall";
 import {
-  ArrowLeft,
-  CheckCheck,
-  LogOut,
-  MessageCircle,
-  Plus,
-  Search,
-  Send,
-  Users,
-  MoreVertical,
-  Paperclip,
-  Smile,
-  Phone,
-  Video,
-  Settings,
-  Menu,
-  Sparkles,
-  MessageSquare,
-  X,
+  ArrowLeft, CheckCheck, LogOut, MessageCircle, Plus, Search, Send,
+  Users, MoreVertical, Paperclip, Smile, Phone, Video, Settings,
+  Sparkles, MessageSquare, X, Pencil, Check,
 } from "lucide-react";
 import {
-  api,
-  API_URL,
-  clearSession,
-  readUser,
-  TOKEN_KEY,
+  api, API_URL, clearSession, readUser, TOKEN_KEY, USER_KEY,
 } from "../lib/api";
 
 const timeLabel = (value) =>
-  value
-    ? new Date(value).toLocaleTimeString([], {
-        hour: "2-digit",
-        minute: "2-digit",
-      })
-    : "";
+  value ? new Date(value).toLocaleTimeString([], {
+    hour: "2-digit", minute: "2-digit",
+  }) : "";
 
 const dateLabel = (value) => {
   if (!value) return "";
   const date = new Date(value);
   const today = new Date();
-
   if (date.toDateString() === today.toDateString()) return "Today";
-
-  return date.toLocaleDateString([], {
-    day: "numeric",
-    month: "short",
-  });
+  return date.toLocaleDateString([], { day: "numeric", month: "short" });
 };
 
-const avatarColors = [
-  "avatar-purple",
-  "avatar-blue",
-  "avatar-pink",
-  "avatar-orange",
-  "avatar-teal",
+// Ten built-in profile avatars. No image upload is required.
+const PRESET_AVATARS = [
+  { id: "avatar-1", emoji: "😊", label: "Smile" },
+  { id: "avatar-2", emoji: "😎", label: "Cool" },
+  { id: "avatar-3", emoji: "🤩", label: "Star" },
+  { id: "avatar-4", emoji: "🐼", label: "Panda" },
+  { id: "avatar-5", emoji: "🦊", label: "Fox" },
+  { id: "avatar-6", emoji: "🐸", label: "Frog" },
+  { id: "avatar-7", emoji: "🐱", label: "Cat" },
+  { id: "avatar-8", emoji: "🐻", label: "Bear" },
+  { id: "avatar-9", emoji: "🚀", label: "Rocket" },
+  { id: "avatar-10", emoji: "🌻", label: "Sunflower" },
 ];
 
-function Avatar({ name, size = "normal" }) {
-  const initial = name?.[0]?.toUpperCase() || "?";
-  const color = avatarColors[
-    (name?.charCodeAt(0) || 0) % avatarColors.length
-  ];
+function Avatar({ name, avatar = "avatar-1", size = "normal" }) {
+  const preset = PRESET_AVATARS.find((item) => item.id === avatar) || PRESET_AVATARS[0];
 
   return (
-    <div className={`th-avatar ${color} ${size === "large" ? "th-avatar-lg" : ""}`}>
-      {initial}
+    <div
+      className={`th-avatar th-preset-avatar ${avatar} ${size === "large" ? "th-avatar-lg" : ""}`}
+      title={name || preset.label}
+      aria-label={`${name || "User"} avatar`}
+    >
+      <span>{preset.emoji}</span>
     </div>
   );
 }
 
 export default function Dashboard() {
-  const user = readUser();
-
+  const [user, setUser] = useState(() => readUser());
   const [conversations, setConversations] = useState([]);
   const [contacts, setContacts] = useState([]);
   const [activeId, setActiveId] = useState(null);
@@ -87,6 +65,13 @@ export default function Dashboard() {
   const [busy, setBusy] = useState(false);
   const [mobileSidebar, setMobileSidebar] = useState(false);
 
+  const [profileOpen, setProfileOpen] = useState(false);
+  const [profileName, setProfileName] = useState(user?.name || "");
+  const [profileAvatar, setProfileAvatar] = useState(user?.avatar || "avatar-1");
+  const [profileBusy, setProfileBusy] = useState(false);
+  const [profileError, setProfileError] = useState("");
+  const [profileSuccess, setProfileSuccess] = useState("");
+
   const socketRef = useRef(null);
   const activeIdRef = useRef(activeId);
 
@@ -95,26 +80,13 @@ export default function Dashboard() {
   }, [activeId]);
 
   const {
-    call,
-    localStream,
-    remoteStream,
-    muted,
-    cameraOff,
-    startCall,
-    acceptCall,
-    rejectCall,
-    endCall,
-    toggleMute,
-    toggleCamera,
-    bindSocketListeners,
+    call, localStream, remoteStream, muted, cameraOff,
+    startCall, acceptCall, rejectCall, endCall,
+    toggleMute, toggleCamera, bindSocketListeners,
   } = useWebRTCCall(socketRef, setError);
 
   const token = localStorage.getItem(TOKEN_KEY);
-
-  const active = conversations.find(
-    (conversation) => conversation.id === activeId
-  );
-
+  const active = conversations.find((conversation) => conversation.id === activeId);
   const messages = messageThreads[activeId] || [];
 
   const refreshConversations = useCallback(async () => {
@@ -131,20 +103,14 @@ export default function Dashboard() {
   useEffect(() => {
     const socket = io(API_URL, { auth: { token } });
     socketRef.current = socket;
-
-    socket.on("connect_error", (e) =>
-      setError(`Live connection: ${e.message}`)
-    );
+    socket.on("connect_error", (e) => setError(`Live connection: ${e.message}`));
 
     socket.on("message:new", (incoming) => {
       if (incoming.conversationId !== activeIdRef.current) return;
 
       setMessageThreads((threads) => {
         const current = threads[incoming.conversationId] || [];
-
-        if (current.some((message) => message.id === incoming.id)) {
-          return threads;
-        }
+        if (current.some((message) => message.id === incoming.id)) return threads;
 
         return {
           ...threads,
@@ -170,9 +136,8 @@ export default function Dashboard() {
     if (!socket || !activeId) return;
 
     socket.emit("conversation:join", activeId);
-    return () => {
-      socket.emit("conversation:leave", activeId);
-    };
+
+    return () => socket.emit("conversation:leave", activeId);
   }, [activeId]);
 
   useEffect(() => {
@@ -213,6 +178,7 @@ export default function Dashboard() {
       const result = await api(
         `/api/users?search=${encodeURIComponent(value)}`
       );
+
       setContacts(result.users);
     } catch (e) {
       setError(e.message);
@@ -259,9 +225,7 @@ export default function Dashboard() {
       setMessageThreads((threads) => {
         const current = threads[activeId] || [];
 
-        if (current.some((item) => item.id === message.id)) {
-          return threads;
-        }
+        if (current.some((item) => item.id === message.id)) return threads;
 
         return {
           ...threads,
@@ -275,6 +239,52 @@ export default function Dashboard() {
       setError(e.message);
     } finally {
       setBusy(false);
+    }
+  }
+
+  function openProfile() {
+    setProfileName(user?.name || "");
+    setProfileAvatar(user?.avatar || "avatar-1");
+    setProfileError("");
+    setProfileSuccess("");
+    setProfileOpen(true);
+  }
+
+  async function saveProfile(event) {
+    event.preventDefault();
+
+    if (profileBusy) return;
+
+    setProfileBusy(true);
+    setProfileError("");
+    setProfileSuccess("");
+
+    try {
+      const result = await api("/api/profile", {
+        method: "PATCH",
+        body: JSON.stringify({
+          name: profileName.trim(),
+          avatar: profileAvatar,
+        }),
+      });
+
+      const updatedUser = result.user;
+
+      localStorage.setItem(USER_KEY, JSON.stringify(updatedUser));
+      setUser(updatedUser);
+      setProfileSuccess("Profile updated successfully!");
+
+      await refreshConversations().catch(() => { });
+
+      if (tab === "contacts") {
+        await loadContacts(search);
+      }
+
+      window.setTimeout(() => setProfileOpen(false), 650);
+    } catch (e) {
+      setProfileError(e.message || "Could not update profile.");
+    } finally {
+      setProfileBusy(false);
     }
   }
 
@@ -317,11 +327,21 @@ export default function Dashboard() {
         </div>
 
         <div className="th-nav-bottom">
-          <button className="th-nav-button" title="Settings">
+          <button
+            className="th-nav-button"
+            title="Edit profile"
+            onClick={openProfile}
+          >
             <Settings size={21} />
           </button>
 
-          <Avatar name={user?.name} />
+          <button
+            className="th-profile-avatar-button"
+            onClick={openProfile}
+            title="Edit profile"
+          >
+            <Avatar name={user?.name} avatar={user?.avatar} />
+          </button>
 
           <button
             className="th-nav-button th-logout"
@@ -335,9 +355,8 @@ export default function Dashboard() {
 
       {/* Conversation sidebar */}
       <section
-        className={`th-sidebar ${activeId ? "th-sidebar-mobile-hidden" : ""} ${
-          mobileSidebar ? "th-sidebar-mobile-open" : ""
-        }`}
+        className={`th-sidebar ${activeId ? "th-sidebar-mobile-hidden" : ""} ${mobileSidebar ? "th-sidebar-mobile-open" : ""
+          }`}
       >
         <div className="th-sidebar-header">
           <div className="th-heading-row">
@@ -362,11 +381,15 @@ export default function Dashboard() {
 
           <div className="th-search">
             <Search size={18} />
+
             <input
               value={search}
               onChange={(e) => {
                 setSearch(e.target.value);
-                if (tab === "contacts") loadContacts(e.target.value);
+
+                if (tab === "contacts") {
+                  loadContacts(e.target.value);
+                }
               }}
               placeholder={
                 tab === "contacts"
@@ -374,6 +397,7 @@ export default function Dashboard() {
                   : "Search conversations..."
               }
             />
+
             {search && (
               <button onClick={() => setSearch("")} title="Clear search">
                 <X size={15} />
@@ -420,12 +444,15 @@ export default function Dashboard() {
                   setActiveId(conversation.id);
                   setMobileSidebar(false);
                 }}
-                className={`th-conversation ${
-                  activeId === conversation.id ? "conversation-active" : ""
-                }`}
+                className={`th-conversation ${activeId === conversation.id ? "conversation-active" : ""
+                  }`}
               >
                 <div className="th-avatar-wrap">
-                  <Avatar name={conversation.user?.name} size="large" />
+                  <Avatar
+                    name={conversation.user?.name}
+                    avatar={conversation.user?.avatar}
+                    size="large"
+                  />
                   <span className="th-online-dot" />
                 </div>
 
@@ -446,12 +473,17 @@ export default function Dashboard() {
                 onClick={() => openConversation(contact)}
                 className="th-conversation"
               >
-                <Avatar name={contact.name} size="large" />
+                <Avatar
+                  name={contact.name}
+                  avatar={contact.avatar}
+                  size="large"
+                />
 
                 <div className="th-conversation-content">
                   <div className="th-conversation-top">
                     <h3>{contact.name}</h3>
                   </div>
+
                   <p>{contact.email}</p>
                 </div>
 
@@ -462,28 +494,46 @@ export default function Dashboard() {
 
           {((tab === "chats" && visibleConversations.length === 0) ||
             (tab === "contacts" && contacts.length === 0)) && (
-            <div className="th-empty-list">
-              <MessageCircle size={28} />
-              <p>
-                {tab === "chats"
-                  ? "No conversations yet."
-                  : "No other accounts found."}
-              </p>
-              <span>
-                {tab === "chats"
-                  ? "Start a conversation with someone."
-                  : "Register another account to try chatting."}
-              </span>
-            </div>
-          )}
+              <div className="th-empty-list">
+                <MessageCircle size={28} />
+
+                <p>
+                  {tab === "chats"
+                    ? "No conversations yet."
+                    : "No other accounts found."}
+                </p>
+
+                <span>
+                  {tab === "chats"
+                    ? "Start a conversation with someone."
+                    : "Register another account to try chatting."}
+                </span>
+              </div>
+            )}
         </div>
 
         <div className="th-sidebar-profile">
-          <Avatar name={user?.name} size="large" />
+          <button
+            className="th-profile-avatar-button"
+            onClick={openProfile}
+            title="Edit profile"
+          >
+            <Avatar
+              name={user?.name}
+              avatar={user?.avatar}
+              size="large"
+            />
+          </button>
+
           <div className="th-profile-info">
             <strong>{user?.name || "Account"}</strong>
             <span>{user?.email}</span>
           </div>
+
+          <button onClick={openProfile} title="Edit profile">
+            <Pencil size={17} />
+          </button>
+
           <button onClick={logout} title="Logout">
             <LogOut size={19} />
           </button>
@@ -504,7 +554,11 @@ export default function Dashboard() {
                   <ArrowLeft size={21} />
                 </button>
 
-                <Avatar name={active.user?.name} size="large" />
+                <Avatar
+                  name={active.user?.name}
+                  avatar={active.user?.avatar}
+                  size="large"
+                />
 
                 <div>
                   <h2>{active.user?.name}</h2>
@@ -529,6 +583,7 @@ export default function Dashboard() {
                 >
                   <Phone size={19} />
                 </button>
+
                 <button
                   className="th-icon-button"
                   title="Video call"
@@ -542,6 +597,7 @@ export default function Dashboard() {
                 >
                   <Video size={20} />
                 </button>
+
                 <button className="th-icon-button" title="More options">
                   <MoreVertical size={20} />
                 </button>
@@ -562,7 +618,10 @@ export default function Dashboard() {
                     className={`th-message-row ${mine ? "mine" : "theirs"}`}
                   >
                     {!mine && (
-                      <Avatar name={active.user?.name} />
+                      <Avatar
+                        name={msg.senderName || active.user?.name}
+                        avatar={msg.senderAvatar || active.user?.avatar}
+                      />
                     )}
 
                     <div className="th-message-content">
@@ -584,6 +643,7 @@ export default function Dashboard() {
                   <div className="th-empty-icon">
                     <Sparkles size={28} />
                   </div>
+
                   <h3>It's a fresh conversation!</h3>
                   <p>Say hello and start something great.</p>
                 </div>
@@ -635,9 +695,11 @@ export default function Dashboard() {
             <div className="th-welcome-art">
               <div className="th-welcome-circle circle-one" />
               <div className="th-welcome-circle circle-two" />
+
               <div className="th-welcome-icon">
                 <MessageCircle size={47} />
               </div>
+
               <div className="th-floating-icon">
                 <Sparkles size={21} />
               </div>
@@ -646,6 +708,7 @@ export default function Dashboard() {
             <div className="th-welcome-text">
               <span>WELCOME TO TALKHUB</span>
               <h2>Good conversations<br />start here.</h2>
+
               <p>
                 Hey {user?.name || "there"}! Select a conversation from your
                 inbox or find someone new to connect with.
@@ -665,6 +728,143 @@ export default function Dashboard() {
           </div>
         )}
       </main>
+
+      {/* Profile editor */}
+      {profileOpen && (
+        <div
+          className="th-modal-backdrop"
+          onMouseDown={(event) => {
+            if (
+              event.target === event.currentTarget &&
+              !profileBusy
+            ) {
+              setProfileOpen(false);
+            }
+          }}
+        >
+          <section
+            className="th-profile-modal"
+            role="dialog"
+            aria-modal="true"
+            aria-labelledby="th-profile-title"
+          >
+            <div className="th-modal-header">
+              <div>
+                <span className="th-modal-eyebrow">YOUR ACCOUNT</span>
+                <h2 id="th-profile-title">Edit profile</h2>
+                <p>Make your TalkHub profile yours.</p>
+              </div>
+
+              <button
+                type="button"
+                className="th-modal-close"
+                onClick={() => setProfileOpen(false)}
+                disabled={profileBusy}
+                aria-label="Close"
+              >
+                <X size={20} />
+              </button>
+            </div>
+
+            <form onSubmit={saveProfile}>
+              <label
+                className="th-profile-field-label"
+                htmlFor="th-profile-name"
+              >
+                Profile name
+              </label>
+
+              <input
+                id="th-profile-name"
+                className="th-profile-name-input"
+                value={profileName}
+                onChange={(e) => setProfileName(e.target.value)}
+                maxLength={80}
+                required
+                placeholder="Enter your name"
+              />
+
+              <div className="th-avatar-picker-heading">
+                <div>
+                  <label className="th-profile-field-label">
+                    Choose your avatar
+                  </label>
+                  <p>Select one of these 10 avatars.</p>
+                </div>
+
+                <Avatar
+                  name={profileName}
+                  avatar={profileAvatar}
+                  size="large"
+                />
+              </div>
+
+              <div className="th-avatar-grid">
+                {PRESET_AVATARS.map((item) => (
+                  <button
+                    type="button"
+                    key={item.id}
+                    className={`th-avatar-choice ${profileAvatar === item.id ? "selected" : ""
+                      }`}
+                    onClick={() => setProfileAvatar(item.id)}
+                    aria-label={`Choose ${item.label} avatar`}
+                    aria-pressed={profileAvatar === item.id}
+                    title={item.label}
+                  >
+                    <span className={`th-avatar th-preset-avatar ${item.id}`}>
+                      <span>{item.emoji}</span>
+                    </span>
+
+                    {profileAvatar === item.id && (
+                      <span className="th-avatar-check">
+                        <Check size={12} />
+                      </span>
+                    )}
+                  </button>
+                ))}
+              </div>
+
+              {profileError && (
+                <div className="th-profile-feedback error" role="alert">
+                  {profileError}
+                </div>
+              )}
+
+              {profileSuccess && (
+                <div className="th-profile-feedback success" role="status">
+                  {profileSuccess}
+                </div>
+              )}
+
+              <div className="th-profile-modal-actions">
+                <button
+                  type="button"
+                  className="th-profile-cancel"
+                  onClick={() => setProfileOpen(false)}
+                  disabled={profileBusy}
+                >
+                  Cancel
+                </button>
+
+                <button
+                  type="submit"
+                  className="th-profile-save"
+                  disabled={profileBusy || !profileName.trim()}
+                >
+                  {profileBusy ? (
+                    "Saving..."
+                  ) : (
+                    <>
+                      <Check size={16} />
+                      Save changes
+                    </>
+                  )}
+                </button>
+              </div>
+            </form>
+          </section>
+        </div>
+      )}
 
       <CallOverlay
         call={call}

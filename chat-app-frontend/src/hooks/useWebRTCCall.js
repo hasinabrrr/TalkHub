@@ -129,15 +129,31 @@ export function useWebRTCCall(socketRef, onError) {
       setRemoteStream(inbound);
 
       pc.ontrack = (event) => {
-        const [firstStream] = event.streams;
+        const track = event.track;
+        console.log("TalkHub remote track received:", {
+          kind: track?.kind,
+          enabled: track?.enabled,
+          muted: track?.muted,
+          readyState: track?.readyState,
+          streams: event.streams?.length || 0,
+        });
+
+        if (track) {
+          track.onunmute = () => {
+            console.log(`TalkHub remote ${track.kind} track is unmuted.`);
+          };
+          track.onmute = () => {
+            console.log(`TalkHub remote ${track.kind} track is muted.`);
+          };
+        }
+
+        const [firstStream] = event.streams || [];
 
         if (firstStream) {
           setRemoteStream(firstStream);
-        } else {
-          inbound.addTrack(event.track);
-          setRemoteStream(
-            new MediaStream(inbound.getTracks())
-          );
+        } else if (track) {
+          inbound.addTrack(track);
+          setRemoteStream(new MediaStream(inbound.getTracks()));
         }
       };
 
@@ -226,6 +242,19 @@ export function useWebRTCCall(socketRef, onError) {
 
       localStreamRef.current = stream;
       setLocalStream(stream);
+
+      console.log("TalkHub local media tracks:",
+        stream.getTracks().map((track) => ({
+          kind: track.kind,
+          enabled: track.enabled,
+          muted: track.muted,
+          readyState: track.readyState,
+        }))
+      );
+
+      if (!stream.getAudioTracks().length) {
+        throw new Error("Microphone track was not created. Check microphone permission and device settings.");
+      }
 
       return stream;
     } catch (err) {
