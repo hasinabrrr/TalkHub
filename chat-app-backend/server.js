@@ -1,4 +1,3 @@
-
 const http = require("http");
 const express = require("express");
 const cors = require("cors");
@@ -15,9 +14,11 @@ require("dotenv").config();
 const app = express();
 const server = http.createServer(app);
 
-const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173")
+
+const allowedOrigins = (process.env.CLIENT_URL || "http://localhost:5173,http://localhost:5174")
   .split(",")
   .map((origin) => origin.trim());
+
 
 const io = new Server(server, {
   cors: {
@@ -86,6 +87,11 @@ const uploadAudio = multer({
 const userSchema = new mongoose.Schema(
   {
     name: { type: String, required: true, trim: true, maxlength: 80 },
+    avatar: {
+      type: String,
+      enum: Array.from({ length: 10 }, (_, index) => `avatar-${index + 1}`),
+      default: "avatar-1",
+    },
     email: {
       type: String,
       required: true,
@@ -165,6 +171,7 @@ function publicUser(user) {
   return {
     id: String(user._id),
     name: user.name,
+    avatar: user.avatar || "avatar-1",
     email: user.email,
     role: user.role || "user",
   };
@@ -208,6 +215,7 @@ function messagePayload(message, conversationId) {
     duration: message.duration || 0,
     senderId: String(message.sender._id || message.sender),
     senderName: message.sender.name || "",
+    senderAvatar: message.sender.avatar || "avatar-1",
     createdAt: message.createdAt,
   };
 }
@@ -321,6 +329,41 @@ app.get("/api/auth/me", authenticate, (req, res) => {
   res.json({ user: publicUser(req.user) });
 });
 
+// Update the signed-in user's profile name and preset avatar
+app.patch(
+  "/api/profile",
+  authenticate,
+  asyncRoute(async (req, res) => {
+    const name = String(req.body.name ?? req.user.name).trim();
+    const avatar = String(req.body.avatar ?? req.user.avatar ?? "avatar-1");
+
+    const allowedAvatars = new Set(
+      Array.from({ length: 10 }, (_, index) => `avatar-${index + 1}`)
+    );
+
+    if (!name || name.length > 80) {
+      return res.status(400).json({
+        message: "Profile name must be between 1 and 80 characters",
+      });
+    }
+
+    if (!allowedAvatars.has(avatar)) {
+      return res.status(400).json({
+        message: "Please choose a valid avatar",
+      });
+    }
+
+    req.user.name = name;
+    req.user.avatar = avatar;
+    await req.user.save();
+
+    return res.json({
+      message: "Profile updated successfully",
+      user: publicUser(req.user),
+    });
+  })
+);
+
 // User search
 app.get(
   "/api/users",
@@ -339,7 +382,7 @@ app.get(
     }
 
     const users = await User.find(filter)
-      .select("name email")
+      .select("name email avatar")
       .sort({ name: 1 })
       .limit(50);
 
@@ -353,11 +396,92 @@ app.get(
   requireAdmin,
   asyncRoute(async (req, res) => {
     const users = await User.find({})
-      .select("name email role createdAt")
+      .select("name email avatar role createdAt")
       .sort({ createdAt: -1 });
 
     res.json({
       users: users.map(publicUser),
+    });
+  })
+);
+// Admin: Delete a user and all related data
+app.delete(
+  "/api/admin/users/:userId",
+  authenticate,
+  requireAdmin,
+  asyncRoute(async (req, res) => {
+    const { userId } = req.params;
+
+    if (!mongoose.isValidObjectId(userId)) {
+      return res.status(400).json({ message: "Invalid user ID" });
+    }
+
+    const targetUser = await User.findById(userId);
+
+    if (!targetUser) {
+      return res.status(404).json({ message: "User not found" });
+    }
+
+    if (targetUser.role === "admin") {
+      return res.status(403).json({
+        message: "Admin accounts cannot be deleted",
+      });
+    }
+
+    const targetUserId = String(targetUser._id);
+
+    const conversations = await Conversation.find({
+      members: targetUser._id,
+    }).select("_id");
+
+    const conversationIds = conversations.map(
+      (conversation) => conversation._id
+    );
+
+    const audioMessages = await Message.find({
+      conversation: { $in: conversationIds },
+      type: "audio",
+    }).select("audioUrl");
+
+    await Message.deleteMany({
+      conversation: { $in: conversationIds },
+    });
+
+    await Conversation.deleteMany({
+      _id: { $in: conversationIds },
+    });
+
+    await User.deleteOne({ _id: targetUser._id });
+
+    for (const message of audioMessages) {
+      if (message.audioUrl) {
+        const filename = path.basename(message.audioUrl);
+        const filePath = path.join(audioDirectory, filename);
+        await fs.promises.unlink(filePath).catch(() => { });
+      }
+    }
+
+    for (const [callId, call] of activeCalls.entries()) {
+      if (
+        call.callerId === targetUserId ||
+        call.calleeId === targetUserId
+      ) {
+        const otherUserId =
+          call.callerId === targetUserId
+            ? call.calleeId
+            : call.callerId;
+
+        io.to(`user:${otherUserId}`).emit("call:ended", { callId });
+        activeCalls.delete(callId);
+      }
+    }
+
+    io.in(`user:${targetUserId}`).emit("account:deleted");
+    io.in(`user:${targetUserId}`).disconnectSockets(true);
+
+    return res.json({
+      message: "User and related data deleted successfully",
+      deletedUserId: targetUserId,
     });
   })
 );
@@ -378,7 +502,7 @@ app.get(
     const conversations = await Conversation.find({
       members: user._id,
     })
-      .populate("members", "name email")
+      .populate("members", "name email avatar")
       .sort({ lastMessageAt: -1 });
 
     res.json({
@@ -410,7 +534,7 @@ app.get(
     const messages = await Message.find({
       conversation: conversation._id,
     })
-      .populate("sender", "name email")
+      .populate("sender", "name email avatar")
       .sort({ createdAt: -1 })
       .limit(200)
       .lean();
@@ -438,7 +562,7 @@ app.get(
     const conversations = await Conversation.find({
       members: req.user._id,
     })
-      .populate("members", "name email")
+      .populate("members", "name email avatar")
       .sort({ lastMessageAt: -1 });
 
     res.json({
@@ -487,7 +611,7 @@ app.post(
         upsert: true,
         setDefaultsOnInsert: true,
       }
-    ).populate("members", "name email");
+    ).populate("members", "name email avatar");
 
     const other = conversation.members.find(
       (member) => String(member._id) !== String(req.user._id)
@@ -523,7 +647,7 @@ app.get(
     const messages = await Message.find({
       conversation: conversation._id,
     })
-      .populate("sender", "name")
+      .populate("sender", "name avatar")
       .sort({ createdAt: 1 })
       .limit(500);
 
@@ -575,6 +699,7 @@ app.post(
       duration: 0,
       senderId: String(req.user._id),
       senderName: req.user.name,
+      senderAvatar: req.user.avatar || "avatar-1",
       createdAt: message.createdAt,
     };
 
@@ -920,7 +1045,8 @@ app.use((error, _req, res, _next) => {
     message: "Server error. Check the backend logs.",
   });
 });
-//admin
+
+// admin
 async function ensureAdminAccount() {
   const email = String(process.env.ADMIN_EMAIL || "")
     .trim()
@@ -928,8 +1054,10 @@ async function ensureAdminAccount() {
 
   const password = String(process.env.ADMIN_PASSWORD || "");
 
+  // Skip admin setup if credentials are not provided
   if (!email || !password) {
-    throw new Error("ADMIN_EMAIL or ADMIN_PASSWORD is missing");
+    console.log("Admin setup skipped. Running without admin account.");
+    return;
   }
 
   const existingAdmin = await User.findOne({ email });
@@ -956,6 +1084,7 @@ async function ensureAdminAccount() {
 
   console.log("TalkHub Admin account created successfully");
 }
+
 // Start server
 async function startServer() {
   if (!process.env.MONGODB_URI) {
